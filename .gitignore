@@ -1,0 +1,39 @@
+# Java / Gradle
+.gradle/
+build/
+target/
+*.class
+*.jar
+!gradle-wrapper.jar
+
+# Android
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Node
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+
+# Docker
+*.tar
+*.tar.gz
+!deploy/images/.gitkeep
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.suo
+repomix-output.xml
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

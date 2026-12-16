@@ -1,0 +1,75 @@
+services:
+    mysql:
+        image: mysql:8.4
+        container_name: c2c_mysql
+        environment:
+            MYSQL_ROOT_PASSWORD: root
+            MYSQL_DATABASE: c2c_marketplace
+            MYSQL_CHARACTER_SET_SERVER: utf8mb4
+            MYSQL_COLLATION_SERVER: utf8mb4_unicode_ci
+        ports:
+            - "3306:3306"
+        volumes:
+            - mysql_data:/var/lib/mysql
+        healthcheck:
+            test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    redis:
+        image: redis:7-alpine
+        container_name: c2c_redis
+        ports:
+            - "6379:6379"
+        volumes:
+            - redis_data:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    rabbitmq:
+        image: rabbitmq:3-management-alpine
+        container_name: c2c_rabbitmq
+        ports:
+            - "5672:5672"
+            - "15672:15672"
+        environment:
+            RABBITMQ_DEFAULT_USER: guest
+            RABBITMQ_DEFAULT_PASS: guest
+        healthcheck:
+            test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+            interval: 15s
+            timeout: 10s
+            retries: 5
+
+    seaweedfs:
+        image: dhi.io/seaweedfs:4-debian-dev
+        container_name: c2c_seaweedfs
+        ports:
+            - "9000:8333"
+            - "8888:8888"
+            - "9333:9333"
+        command: "server -dir=/data -filer -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json"
+        volumes:
+            - seaweed_data:/data
+            - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "-q",
+                    "-O-",
+                    "http://localhost:9333/cluster/status",
+                ]
+            interval: 15s
+            timeout: 10s
+            retries: 5
+
+volumes:
+    mysql_data:
+    redis_data:
+    seaweed_data:

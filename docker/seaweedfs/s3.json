@@ -1,0 +1,24 @@
+{
+  "identities": [
+    {
+      "name": "admin",
+      "credentials": [
+        {
+          "accessKey": "c2c_access_key",
+          "secretKey": "c2c_secret_key"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List"]
+    },
+    {
+      "name": "readonly",
+      "credentials": [
+        {
+          "accessKey": "c2c_readonly_key",
+          "secretKey": "c2c_readonly_secret"
+        }
+      ],
+      "actions": ["Read", "List"]
+    }
+  ]
+}
