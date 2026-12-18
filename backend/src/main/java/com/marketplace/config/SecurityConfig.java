@@ -13,9 +13,16 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-    private static final String[] PUBLIC_ENDPOINTS = { "/health", "/api/v1/health", "/api/v1/health/**", "/api-docs",
-            "/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/actuator/health", "/actuator/info", "/error",
-            "/favicon.ico" };
+    private static final String[] PUBLIC_ENDPOINTS = { "/health", "/api/v1/health", "/api/v1/health/**",
+            // Auth endpoints công khai
+            "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/forgot-password",
+            "/api/v1/auth/reset-password",
+            // Swagger / API docs
+            "/api-docs", "/api-docs/**", "/swagger-ui.html", "/swagger-ui/**",
+            // Actuator
+            "/actuator/health", "/actuator/info",
+            // Error
+            "/error", "/favicon.ico" };
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;

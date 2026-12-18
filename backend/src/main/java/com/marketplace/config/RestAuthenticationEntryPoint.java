@@ -36,7 +36,7 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         String body = """
                 {
                     "code": "UNAUTHENTICATED",
-                    "message: "Authentication required",
+                    "message": "Authentication required",
                     "fieldErrors": [],
                     "traceId": "%s",
                     "timestamp": "%s"
