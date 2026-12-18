@@ -134,4 +134,13 @@ public class UserEntity {
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
+
+    /**
+     * Only for testing purposes. Allows overriding the default ACTIVE status. Do
+     * NOT use in production code.
+     */
+    public UserEntity withStatus(UserStatus status) {
+        this.status = status;
+        return this;
+    }
 }

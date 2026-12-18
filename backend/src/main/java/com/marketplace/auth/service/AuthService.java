@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,17 +13,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.marketplace.auth.domain.EmailVerificationTokenEntity;
+import com.marketplace.auth.domain.RefreshTokenEntity;
 import com.marketplace.auth.domain.UserEntity;
+import com.marketplace.auth.domain.UserStatus;
+import com.marketplace.auth.dto.LoginRequest;
+import com.marketplace.auth.dto.LoginResponse;
+import com.marketplace.auth.dto.RefreshTokenResponse;
 import com.marketplace.auth.dto.RegisterRequest;
 import com.marketplace.auth.dto.RegisterResponse;
 import com.marketplace.auth.repository.EmailVerificationTokenRepository;
+import com.marketplace.auth.repository.RefreshTokenRepository;
 import com.marketplace.auth.repository.UserRepository;
 import com.marketplace.common.exception.BusinessException;
+import com.marketplace.common.util.JwtUtil;
 import com.marketplace.common.util.SlugUtil;
 import com.marketplace.common.util.TokenHashUtil;
-
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 
 /**
  * Service xử lý nghiệp vụ xác thực: đăng ký, đăng nhập, token.
@@ -33,19 +38,25 @@ public class AuthService {
 
     private static final int VERIFICATION_TOKEN_BYTES = 32;
     private static final int VERIFICATION_TOKEN_EXPIRY_HOURS = 24;
+    private static final int REFRESH_TOKEN_BYTES = 48;
+    private static final int REFRESH_TOKEN_EXPIRY_DAYS = 30;
     private static final int SLUG_MAX_ATTEMPTS = 5;
 
     private final UserRepository userRepository;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
     private final SecureRandom secureRandom;
     private final Clock clock;
 
     public AuthService(UserRepository userRepository, EmailVerificationTokenRepository emailVerificationTokenRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder, JwtUtil jwtUtil, RefreshTokenRepository refreshTokenRepository) {
         this.userRepository = userRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtUtil = jwtUtil;
         this.secureRandom = new SecureRandom();
         this.clock = Clock.systemUTC();
     }
@@ -89,6 +100,100 @@ public class AuthService {
         }
         throw new BusinessException("SLUG_GENERATION_FAILED",
                 "Không thể tạo định danh hồ sơ tự động. Vui lòng thử lại");
+    }
+
+    @Transactional
+    public LoginResponse login(LoginRequest request) {
+        log.info("Login attempt for email domain: {}", extractDomain(request.email()));
+
+        UserEntity user = userRepository.findByEmailIgnoreCase(request.email())
+                .orElseThrow(() -> new BusinessException("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng"));
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            log.warn("Login failed: invalid password for email doman: {}", extractDomain(request.email()));
+            throw new BusinessException("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng");
+        }
+
+        if (user.getStatus() != UserStatus.ACTIVE)
+            throw new BusinessException("ACCOUNT_INACTIVE", "Tài khoản của bạn đã bị khóa hoặc chưa kích hoạt");
+        String accessToken = jwtUtil.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name());
+
+        String refreshToken = createRefreshToken(user);
+
+        log.info("User logged in: id={}", user.getId());
+
+        return new LoginResponse(accessToken, refreshToken, LoginResponse.UserResponse.from(user));
+    }
+
+    @Transactional
+    public RefreshTokenResponse refreshToken(String rawRefreshToken) {
+        String tokenHash = TokenHashUtil.sha256Hex(rawRefreshToken);
+
+        RefreshTokenEntity tokenEntity = refreshTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException("INVALID_REFRESH_TOKEN", "Refresh token không hợp lệ"));
+
+        tokenEntity.useClock(clock);
+
+        if (tokenEntity.isRevoked()) {
+            throw new BusinessException("INVALID_REFRESH_TOKEN", "Refresh token đã hết hạn hoặc bị thu hồi");
+        }
+        if (tokenEntity.isExpired()) {
+            throw new BusinessException("INVALID_REFRESH_TOKEN", "Refresh token đã hết hạn hoặc bị thu hồi");
+        }
+        if (!tokenEntity.isActive()) {
+            throw new BusinessException("INVALID_REFRESH_TOKEN", "Refresh token không hợp lệ");
+        }
+
+        UserEntity user = tokenEntity.getUser();
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BusinessException("ACCOUNT_INACTIVE", "Tài khoản của bạn đã bị khóa hoặc chưa kích hoạt");
+        }
+
+        tokenEntity.revoke();
+        refreshTokenRepository.save(tokenEntity);
+
+        String newAccessToken = jwtUtil.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name());
+        String newRefreshToken = createRefreshToken(user);
+
+        log.info("Token refreshed for user: id={}", user.getId());
+        return new RefreshTokenResponse(newAccessToken, newRefreshToken);
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        String tokenHash = TokenHashUtil.sha256Hex(rawRefreshToken);
+
+        refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
+            token.revoke();
+            refreshTokenRepository.save(token);
+            log.info("Token revoked for user: id={}", token.getUser().getId());
+        });
+    }
+
+    @Transactional
+    public void logoutAll(Long userId) {
+        List<RefreshTokenEntity> tokens = refreshTokenRepository.findAllByUser_IdAndRevokedAtIsNull(userId);
+
+        tokens.forEach(token -> {
+            token.revoke();
+            refreshTokenRepository.save(token);
+        });
+
+        log.info("All tokens revoked for user: id={}", userId);
+    }
+
+    private String createRefreshToken(UserEntity user) {
+        byte[] tokenBytes = new byte[REFRESH_TOKEN_BYTES];
+        secureRandom.nextBytes(tokenBytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        String tokenHash = TokenHashUtil.sha256Hex(rawToken);
+        LocalDateTime expiresAt = LocalDateTime.now(clock).plusDays(REFRESH_TOKEN_EXPIRY_DAYS);
+
+        RefreshTokenEntity refreshToken = RefreshTokenEntity.create(user, tokenHash, expiresAt);
+        refreshTokenRepository.save(refreshToken);
+
+        log.info("Refresh tokeen created for user: id={}", user.getId());
+
+        return rawToken;
     }
 
     /**
