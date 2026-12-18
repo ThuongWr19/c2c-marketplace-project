@@ -8,10 +8,12 @@ const RegisterPage = () => {
   const navigate = useNavigate()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [serverError, setServerError] = useState(null)
+  const [serverFieldErrors, setServerFieldErrors] = useState([])
 
   const handleRegister = async (data) => {
     setIsSubmitting(true)
     setServerError(null)
+    setServerFieldErrors([])
     try {
       await api.post('/auth/register', {
         email: data.email,
@@ -26,6 +28,7 @@ const RegisterPage = () => {
       })
     } catch (error) {
       setServerError(error.message || 'Có lỗi xảy ra. Vui lòng thử lại')
+      setServerFieldErrors(error.fieldErrors || [])
     } finally {
       setIsSubmitting(false)
     }
@@ -43,6 +46,7 @@ const RegisterPage = () => {
         onSubmit={handleRegister}
         isSubmitting={isSubmitting}
         serverError={serverError}
+        serverFieldErrors={serverFieldErrors}
       />
 
       <p className="mt-4 text-center text-sm text-gray-600">

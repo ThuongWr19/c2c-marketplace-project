@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
@@ -7,15 +8,29 @@ import Input from '../../components/ui/Input'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { registerSchema } from '../../schemas/authSchema'
 
-const RegisterForm = ({ onSubmit, isSubmitting, serverError }) => {
+const RegisterForm = ({
+  onSubmit,
+  isSubmitting,
+  serverError,
+  serverFieldErrors,
+}) => {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(registerSchema),
     defaultValues: { email: '', password: '', displayName: '' },
   })
+
+  useEffect(() => {
+    if (!serverFieldErrors || serverFieldErrors.length === 0) return
+    serverFieldErrors.forEach((fe) => {
+      setError(fe.field, { type: 'server', message: fe.message })
+    })
+  }, [serverFieldErrors, setError])
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
       {serverError && (

@@ -18,13 +18,19 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const code = error.response?.data?.code || 'NETWORK_ERROR'
-    const message =
-      error.response?.data?.message ||
-      error.message ||
-      'Không thể kết nối hệ thống'
+    const data = error.response?.data
 
-    return Promise.reject(new Error(`[${code}] ${message}`))
+    const apiError = {
+      status: error.response?.status ?? 0,
+      code: data?.code ?? 'NETWORK_ERROR',
+      message:
+        data?.message ??
+        'Không thể kết nối hệ thống. Vui lòng kiểm tra mạng và thử lại.',
+      fieldErrors: Array.isArray(data?.fieldErrors) ? data.fieldErrors : [],
+      traceId: data?.traceId,
+    }
+
+    return Promise.reject(apiError)
   }
 )
 

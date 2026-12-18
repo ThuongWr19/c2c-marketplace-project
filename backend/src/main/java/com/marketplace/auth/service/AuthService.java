@@ -21,6 +21,9 @@ import com.marketplace.common.exception.BusinessException;
 import com.marketplace.common.util.SlugUtil;
 import com.marketplace.common.util.TokenHashUtil;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 /**
  * Service xử lý nghiệp vụ xác thực: đăng ký, đăng nhập, token.
  */
@@ -30,6 +33,7 @@ public class AuthService {
 
     private static final int VERIFICATION_TOKEN_BYTES = 32;
     private static final int VERIFICATION_TOKEN_EXPIRY_HOURS = 24;
+    private static final int SLUG_MAX_ATTEMPTS = 5;
 
     private final UserRepository userRepository;
     private final EmailVerificationTokenRepository emailVerificationTokenRepository;
@@ -60,14 +64,11 @@ public class AuthService {
 
         if (userRepository.existsByEmailIgnoreCase(request.email())) {
             log.warn("Registration attempt with existing email domain: {}", extractDomain(request.email()));
-            throw new BusinessException("REGISTRATION_FAILED",
-                    "Không thể hoàn tất đăng ký. Vui lòng kiểm tra lại thông tin.");
+            throw new BusinessException("EMAIL_ALREADY_EXISTS",
+                    "Email này đã được đăng ký. Bạn hãy đăng nhập hoặc sử dụng chức năng quên mật khẩu.");
         }
 
-        String slug = SlugUtil.generate(request.displayName());
-        if (userRepository.existsBySlug(slug))
-            slug = SlugUtil.generate(request.displayName());
-
+        String slug = generatedUniqueSlug(request.displayName());
         String passwordHash = passwordEncoder.encode(request.password());
 
         UserEntity user = UserEntity.create(request.email(), passwordHash, request.displayName(), slug);
@@ -78,6 +79,16 @@ public class AuthService {
         createEmailVerificationToken(savedUser);
 
         return RegisterResponse.from(savedUser);
+    }
+
+    private String generatedUniqueSlug(String displayName) {
+        for (int attempt = 0; attempt < SLUG_MAX_ATTEMPTS; attempt++) {
+            String slug = SlugUtil.generate(displayName);
+            if (!userRepository.existsBySlug(slug))
+                return slug;
+        }
+        throw new BusinessException("SLUG_GENERATION_FAILED",
+                "Không thể tạo định danh hồ sơ tự động. Vui lòng thử lại");
     }
 
     /**

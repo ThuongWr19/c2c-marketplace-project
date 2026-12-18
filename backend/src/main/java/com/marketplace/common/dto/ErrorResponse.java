@@ -6,10 +6,10 @@ import java.util.List;
 /**
  * Standard error envelope for all API errors.
  */
-public record ErrorResponse(String code, String message, List<FieldValidationError> FieldErrors, String traceId,
-        Instant timeStamp) {
+public record ErrorResponse(String code, String message, List<FieldValidationError> fieldErrors, String traceId,
+        Instant timestamp) {
 
-    public record FieldValidationError(String field, String messsage, Object rejectValue) {
+    public record FieldValidationError(String field, String message, Object rejectValue) {
     }
 
     public static ErrorResponse of(String code, String message, String traceId) {
